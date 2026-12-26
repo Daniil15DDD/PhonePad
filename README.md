@@ -18,7 +18,7 @@ You need Tailscale turned on, with the same account, on both the PC and the phon
 
 ### 1. Download and extract
 
-Get **[PhonePad.zip](https://github.com/Daniil15DDD/PhonePad/releases/latest/download/PhonePad.zip)** on the PC, right click it and choose **Extract All**. Keep `PhonePad.exe` and `encoder.exe` in the same folder.
+Get **[PhonePad.zip](https://github.com/Daniil15DDD/PhonePad/raw/main/download/PhonePad.zip)** on the PC, right click it and choose **Extract All**. Keep `PhonePad.exe` and `encoder.exe` in the same folder.
 
 ### 2. Run PhonePad.exe
 

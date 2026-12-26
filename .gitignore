@@ -1,4 +1,5 @@
 *.exe
 *.zip
+!download/PhonePad.zip
 config.json
 log.txt
