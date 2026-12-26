@@ -1,0 +1,140 @@
+diff --git a/fftools/ffmpeg.c b/fftools/ffmpeg.c
+index d38acff..e9ac2da 100644
+--- a/fftools/ffmpeg.c
++++ b/fftools/ffmpeg.c
+@@ -829,64 +829,25 @@ static void set_tty_echo(int on)
+ #endif
+ }
+ 
++/* PhonePad patch: k = force keyframe, b<kbit>\n = change bitrate, q = quit */
++atomic_int phonepad_force_key;
++atomic_int phonepad_kbit;
++
+ static int check_keyboard_interaction(int64_t cur_time)
+ {
+-    int i, key;
+-    static int64_t last_time;
+-    /* read_key() returns 0 on EOF */
+-    if (cur_time - last_time >= 100000) {
+-        key =  read_key();
+-        last_time = cur_time;
+-    }else
+-        key = -1;
+-    if (key == 'q') {
+-        av_log(NULL, AV_LOG_INFO, "\n\n[q] command received. Exiting.\n\n");
+-        return AVERROR_EXIT;
+-    }
+-    if (key == '+') av_log_set_level(av_log_get_level()+10);
+-    if (key == '-') av_log_set_level(av_log_get_level()-10);
+-    if (key == 'c' || key == 'C'){
+-        char buf[4096], target[64], command[256], arg[256] = {0};
+-        double time;
+-        int k, n = 0;
+-        fprintf(stderr, "\nEnter command: <target>|all <time>|-1 <command>[ <argument>]\n");
+-        i = 0;
+-        set_tty_echo(1);
+-        while ((k = read_key()) != '\n' && k != '\r' && i < sizeof(buf)-1)
+-            if (k > 0)
+-                buf[i++] = k;
+-        buf[i] = 0;
+-        set_tty_echo(0);
+-        fprintf(stderr, "\n");
+-        if (k > 0 &&
+-            (n = sscanf(buf, "%63[^ ] %lf %255[^ ] %255[^\n]", target, &time, command, arg)) >= 3) {
+-            av_log(NULL, AV_LOG_DEBUG, "Processing command target:%s time:%f command:%s arg:%s",
+-                   target, time, command, arg);
+-            for (OutputStream *ost = ost_iter(NULL); ost; ost = ost_iter(ost)) {
+-                if (ost->fg_simple)
+-                    fg_send_command(ost->fg_simple, time, target, command, arg,
+-                                    key == 'C');
+-            }
+-            for (i = 0; i < nb_filtergraphs; i++)
+-                fg_send_command(filtergraphs[i], time, target, command, arg,
+-                                key == 'C');
+-        } else {
+-            av_log(NULL, AV_LOG_ERROR,
+-                   "Parse error, at least 3 arguments were expected, "
+-                   "only %d given in string '%s'\n", n, buf);
++    static int in_num, num;
++    int key;
++    while ((key = read_key()) > 0) {
++        if (in_num) {
++            if (key >= '0' && key <= '9' && num < 1000000) { num = num * 10 + key - '0'; continue; }
++            in_num = 0;
++            if (num > 0)
++                atomic_store(&phonepad_kbit, num);
++            continue;
+         }
+-    }
+-    if (key == '?'){
+-        fprintf(stderr, "key    function\n"
+-                        "?      show this help\n"
+-                        "+      increase verbosity\n"
+-                        "-      decrease verbosity\n"
+-                        "c      Send command to first matching filter supporting it\n"
+-                        "C      Send/Queue command to all matching filters\n"
+-                        "h      dump packets/hex press to cycle through the 3 states\n"
+-                        "q      quit\n"
+-                        "s      Show QP histogram\n"
+-        );
++        if (key == 'q') return AVERROR_EXIT;
++        if (key == 'k') atomic_store(&phonepad_force_key, 1);
++        if (key == 'b') { in_num = 1; num = 0; }
+     }
+     return 0;
+ }
+@@ -988,8 +949,15 @@ static int64_t getmaxrss(void)
+ #endif
+ }
+ 
++#ifdef _WIN32
++#include <mmsystem.h>
++#endif
+ int main(int argc, char **argv)
+ {
++#ifdef _WIN32
++    timeBeginPeriod(1);
++#endif
++
+     Scheduler *sch = NULL;
+ 
+     int ret;
+diff --git a/fftools/ffmpeg_enc.c b/fftools/ffmpeg_enc.c
+index a595912..eca94ab 100644
+--- a/fftools/ffmpeg_enc.c
++++ b/fftools/ffmpeg_enc.c
+@@ -17,6 +17,7 @@
+  */
+ 
+ #include <math.h>
++#include <stdatomic.h>
+ #include <stdint.h>
+ 
+ #include "ffmpeg.h"
+@@ -780,6 +781,9 @@ force_keyframe:
+     return AV_PICTURE_TYPE_I;
+ }
+ 
++extern atomic_int phonepad_force_key;
++extern atomic_int phonepad_kbit;
++
+ static int frame_encode(OutputStream *ost, AVFrame *frame, AVPacket *pkt)
+ {
+     Encoder *e = ost->enc;
+@@ -802,6 +806,16 @@ static int frame_encode(OutputStream *ost, AVFrame *frame, AVPacket *pkt)
+         if (type == AVMEDIA_TYPE_VIDEO) {
+             frame->quality   = e->enc_ctx->global_quality;
+             frame->pict_type = forced_kf_apply(e, &ost->kf, frame);
++            {
++                int kbit = atomic_exchange(&phonepad_kbit, 0);
++                if (atomic_exchange(&phonepad_force_key, 0))
++                    frame->pict_type = AV_PICTURE_TYPE_I;
++                if (kbit > 0 && e->enc_ctx->bit_rate > 0) {
++                    double r = kbit * 1000.0 / e->enc_ctx->bit_rate;
++                    e->enc_ctx->rc_buffer_size = e->enc_ctx->rc_buffer_size * r;
++                    e->enc_ctx->bit_rate = e->enc_ctx->rc_max_rate = kbit * 1000LL;
++                }
++            }
+ 
+ #if FFMPEG_OPT_TOP
+             if (ost->top_field_first >= 0) {

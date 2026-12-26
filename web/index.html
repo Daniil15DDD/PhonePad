@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PhonePad</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover,interactive-widget=resizes-visual">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0d0f12">
+<style>
+:root{--bg:#0d0f12;--bar:#181b20;--key:#272c34;--key2:#39414d;--line:#2b3038;--text:#e9ecf1;--dim:#98a1af;--acc:#4c9dff;
+ --sl:env(safe-area-inset-left);--sr:env(safe-area-inset-right);--sb:env(safe-area-inset-bottom);--st:env(safe-area-inset-top)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:15px/1.4 system-ui,-apple-system,Roboto,sans-serif;
+ overflow:hidden;overscroll-behavior:none;position:fixed;inset:0;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#app{position:fixed;left:0;top:0;width:100%;height:100%;display:flex;flex-direction:column;overflow:hidden}
+#stage{flex:1;position:relative;overflow:hidden;touch-action:none;min-height:0}
+video{position:absolute;left:0;top:0;transform-origin:0 0;background:#000;pointer-events:none;display:block}
+#hud{position:absolute;left:calc(8px + var(--sl));top:calc(6px + var(--st));font:12px/1.5 ui-monospace,Menlo,monospace;color:#d6dbe3;
+ background:#000a;padding:2px 8px;border-radius:6px;pointer-events:none;white-space:pre}
+#note{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);max-width:90%;background:#000c;padding:8px 14px;border-radius:8px;
+ pointer-events:none;text-align:center}
+button{font:inherit;color:inherit;background:var(--key);border:0;border-radius:8px;min-height:44px;min-width:44px;padding:0 12px;touch-action:manipulation}
+button:active,button.on{background:var(--key2)}
+button.on{background:var(--acc);color:#04152b}
+button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+svg{width:22px;height:22px;display:block;margin:auto;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#bar,#keys{display:flex;gap:6px;background:var(--bar);padding:6px calc(8px + var(--sr)) 6px calc(8px + var(--sl))}
+#bar{padding-bottom:calc(6px + var(--sb))}
+.typing #bar{padding-bottom:6px}
+#bar button{padding:0;font-size:14px;white-space:nowrap;flex:0 0 44px}
+#bar #fps{flex:1 0 46px}
+#bar .mb{flex:1.4 0 40px;background:var(--key);color:var(--dim);touch-action:none}
+#bar .mb.held{background:var(--key2);color:var(--text)}
+#keys{overflow-x:auto;border-top:1px solid var(--line);padding-bottom:0;scrollbar-width:none}
+#keys::-webkit-scrollbar{display:none}
+#keys button{flex:none;min-width:46px;touch-action:pan-x;white-space:nowrap}
+#keys i{flex:none;width:1px;background:var(--line);margin:6px 2px}
+#ta{position:absolute;left:0;bottom:0;width:1px;height:1px;opacity:.01;font-size:16px;border:0;padding:0;resize:none;background:transparent;color:transparent;caret-color:transparent}
+[hidden]{display:none!important}
+#show{position:absolute;right:calc(10px + var(--sr));bottom:calc(10px + var(--sb));background:#181b20cc}
+.sheet{position:absolute;inset:0;background:#0009;display:flex;align-items:flex-end;justify-content:center;z-index:5}
+.sheet>div{background:var(--bar);width:100%;max-width:520px;max-height:92%;overflow:auto;border-radius:16px 16px 0 0;
+ padding:18px calc(18px + var(--sr)) calc(18px + var(--sb)) calc(18px + var(--sl))}
+.row{margin-bottom:16px}.row>label,.row>span{display:flex;justify-content:space-between;color:var(--dim);margin-bottom:6px}
+.seg{display:flex;gap:6px}.seg button{flex:1;padding:0 4px}
+input[type=range]{width:100%;height:32px;accent-color:var(--acc);margin:0}
+#sheet .done{width:100%;background:var(--acc);color:#04152b;font-weight:600}
+#cover{position:absolute;inset:0;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;z-index:6}
+#cover h1{font-size:22px;margin:0}#cover p{margin:0;color:var(--dim);max-width:34ch}
+#pin{font:600 30px/1 ui-monospace,Menlo,monospace;letter-spacing:.3em;text-align:center;width:8.2em;padding:14px 0 14px .3em;border-radius:12px;border:1px solid var(--line);background:var(--bar);color:var(--text);-webkit-user-select:text;user-select:text}
+#cover button{background:var(--acc);color:#04152b;font-weight:600;padding:0 28px}
+.help{color:var(--dim);font-size:14px;margin:0 0 16px;padding-left:18px}
+</style>
+</head>
+<body>
+<div id="app">
+ <div id="stage">
+  <video id="v" autoplay muted playsinline disablepictureinpicture></video>
+  <div id="hud" hidden></div><div id="note" hidden></div>
+  <button id="show" aria-label="Show buttons" hidden><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg></button>
+ </div>
+ <div id="keys" hidden></div>
+ <div id="bar">
+  <button id="kb" aria-label="Keyboard"><svg viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M9 10h.01M12 10h.01M15 10h.01M18 10h.01M8 14h8"/></svg></button>
+  <button class="mb" data-b="0" aria-label="Left mouse button">Left</button>
+  <button class="mb" data-b="1" aria-label="Right mouse button">Right</button>
+  <button id="fps" aria-label="Frame rate"></button>
+  <button id="full" aria-label="Full screen" hidden><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+  <button id="set" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button>
+  <button id="hide" aria-label="Hide buttons"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+ </div>
+ <textarea id="ta" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Type to PC" tabindex="-1"></textarea>
+</div>
+<div id="sheet" class="sheet" hidden><div>
+ <div class="row"><span>Frame rate</span><div class="seg" data-k="fps"><button data-v="30">30 fps</button><button data-v="60">60 fps</button></div></div>
+ <div class="row"><span>Quality (up to, Mbps)</span><div class="seg" data-k="kbps"><button data-v="6000">6</button><button data-v="12000">12</button><button data-v="20000">20</button><button data-v="35000">35</button><button data-v="60000">60</button></div></div>
+ <div class="row"><span>Resolution</span><div class="seg" data-k="height"><button data-v="720">720p</button><button data-v="1080">1080p</button><button data-v="1440">1440p</button><button data-v="0">Full</button></div></div>
+ <div class="row" id="monrow" hidden><span>Monitor</span><div class="seg" data-k="monitor" id="mons"></div></div>
+ <div class="row"><label for="sens">Pointer speed <b id="sensv"></b></label><input type="range" id="sens" min="0.3" max="3" step="0.1"></div>
+ <div class="row"><span>Scroll direction</span><div class="seg" data-k="flip"><button data-v="0">Like a phone</button><button data-v="1">Reversed</button></div></div>
+ <div class="row"><span>Show fps and delay</span><div class="seg" data-k="hud"><button data-v="1">On</button><button data-v="0">Off</button></div></div>
+ <ul class="help"><li>Tap: click. Two-finger tap: right click.</li><li>Tap, then touch again and move: drag.</li><li>Two fingers: scroll. Pinch: zoom in to read.</li></ul>
+ <button class="done" id="done">Done</button>
+</div></div>
+<div id="cover"><h1 id="ct">Connecting</h1><p id="cp"></p>
+ <input id="pin" inputmode="numeric" autocomplete="off" maxlength="6" aria-label="PIN" hidden><button id="cb" hidden></button></div>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const v=$('v'),stage=$('stage'),app=$('app'),ta=$('ta');
+
+/* settings */
+const S={fps:30,kbps:20000,height:1440,monitor:0,sens:1,flip:0,hud:1};
+try{Object.assign(S,JSON.parse(localStorage.phonepad||'{}'))}catch(e){}
+const save=()=>{try{localStorage.phonepad=JSON.stringify(S)}catch(e){}};
+const video=()=>({fps:S.fps,kbps:S.kbps,height:S.height,monitor:S.monitor});
+
+/* connection */
+let ws,pc,dc,retry,run=0,mon=[{w:1920,h:1080}],stopped=false,rtt=0,encName='';
+const send=a=>{if(dc&&dc.readyState==='open')dc.send(JSON.stringify(a))};
+
+function cover(title,text,btn,fn){
+  $('cover').hidden=!title;if(!title)return;
+  $('ct').textContent=title;$('cp').textContent=text||'';
+  $('pin').hidden=true;$('cb').hidden=!btn;$('cb').textContent=btn||'';$('cb').onclick=fn||null;
+}
+function drop(){
+  run++;clearTimeout(retry);
+  if(ws){ws.onclose=ws.onmessage=ws.onerror=null;try{ws.close()}catch(e){}}
+  if(pc){pc.onconnectionstatechange=null;try{pc.close()}catch(e){}}
+  ws=pc=dc=null;pend=null;
+}
+function again(ms){drop();if(stopped)return;cover('Reconnecting','Make sure Tailscale is on and PhonePad is open on the PC.');retry=setTimeout(connect,ms)}
+function connect(){
+  drop();stopped=false;const me=run;
+  if($('cover').hidden||$('pin').hidden===false)cover('Connecting');
+  ws=new WebSocket('ws://'+location.host+'/ws');
+  let slow=setTimeout(()=>{if(me===run)again(500)},9000);
+  ws.onclose=()=>{clearTimeout(slow);if(me===run)again(1500)};
+  ws.onopen=()=>start(me).catch(e=>{clearTimeout(slow);if(me!==run)return;drop();stopped=true;cover('Could not start video',String(e.message||e),'Try again',connect)});
+  ws.onmessage=async ev=>{
+    if(me!==run)return;const m=JSON.parse(ev.data);
+    if(m.t==='auth'){clearTimeout(slow);drop();askPin();}
+    else if(m.t==='answer'){
+      clearTimeout(slow);slow=setTimeout(()=>{if(me===run)again(500)},30000);mon=m.monitors;S.monitor=m.set.monitor;drawSettings();
+      await pc.setRemoteDescription({type:'answer',sdp:m.sdp});
+    }
+    else if(m.t==='enc'){clearTimeout(slow);encName=m.name;note('');}
+    else if(m.t==='note'){clearTimeout(slow);note(m.text);if(!$('cover').hidden)$('cp').textContent=m.text;}
+    else if(m.t==='error'){clearTimeout(slow);drop();stopped=true;cover('Could not connect',m.text,'Try again',connect);}
+    else if(m.t==='bye'){
+      clearTimeout(slow);
+      if(m.why==='pin'){drop();askPin('The PIN was changed on the PC.');}
+      else if(m.why==='replaced'){drop();stopped=true;cover('Opened on another device','Only one device can control the PC at a time.','Use it here',connect);}
+      else again(1500);
+    }
+  };
+}
+async function start(me){
+  if(!window.RTCPeerConnection)throw Error('This browser cannot receive live video. Use Safari or Chrome.');
+  const p=pc=new RTCPeerConnection();
+  const tr=p.addTransceiver('video',{direction:'recvonly'});
+  lowDelay(tr.receiver);
+  dc=p.createDataChannel('input',{ordered:true});
+  dc.onmessage=e=>{const a=JSON.parse(e.data);
+    if(a[0]==='c'){cur.x=a[1];cur.y=a[2];if(zoom>1)layout();}
+    else if(a[0]==='p')rtt=performance.now()-a[1][0];};
+  p.ontrack=e=>{lowDelay(e.receiver);v.srcObject=new MediaStream([e.track]);play();};
+  p.onconnectionstatechange=()=>{if(me===run&&p.connectionState==='failed')again(500)};
+  await p.setLocalDescription(await p.createOffer());
+  if(p.iceGatheringState!=='complete')await new Promise(r=>{p.addEventListener('icegatheringstatechange',()=>p.iceGatheringState==='complete'&&r());setTimeout(r,700)});
+  if(me===run)ws.send(JSON.stringify({t:'offer',sdp:p.localDescription.sdp,set:video()}));
+}
+function lowDelay(r){try{r.jitterBufferTarget=0}catch(e){}try{r.playoutDelayHint=0}catch(e){}}
+function play(){const p=v.play();if(p)p.catch(e=>{if(e.name==='NotAllowedError')cover('Ready','','Tap to start',()=>{v.play();cover('')})})}
+v.addEventListener('playing',()=>{if(pc)cover('')});
+v.addEventListener('resize',()=>layout());
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){up(true);if(!stopped&&ws){drop();cover('Paused')}}
+  else if(!stopped&&!ws&&$('pin').hidden)connect();
+});
+function askPin(msg){
+  stopped=true;cover('Enter the PIN',msg||'It is shown in the PhonePad window on your PC.','Connect',login);
+  $('pin').hidden=false;$('pin').value='';
+}
+async function login(){
+  const pin=$('pin').value.replace(/\D/g,'');
+  try{
+    const r=await fetch('/login',{method:'POST',body:JSON.stringify({pin})});
+    if(r.ok){$('pin').blur();connect();}
+    else{const t=await r.text();askPin(t.trim());}
+  }catch(e){$('cp').textContent='Could not reach the PC.'}
+}
+$('pin').addEventListener('input',()=>{if($('pin').value.replace(/\D/g,'').length===6)login()});
+let noteT;function note(t){$('note').hidden=!t;$('note').textContent=t;clearTimeout(noteT);if(t)noteT=setTimeout(()=>$('note').hidden=true,6000)}
+
+/* picture layout: zoomed in, the view follows the pointer */
+let zoom=1,vx=0,vy=0;const cur={x:.5,y:.5};
+function layout(){
+  const W=stage.clientWidth,H=stage.clientHeight,m=mon[S.monitor]||mon[0];
+  const a=(v.videoWidth||m.w)/(v.videoHeight||m.h);
+  let w=W,h=W/a;if(h>H){h=H;w=H*a}
+  w*=zoom;h*=zoom;
+  const fit=(size,box,pos,c)=>{
+    if(size<=box)return(box-size)/2;
+    const p=c*size,edge=box*.25;
+    if(p+pos<edge)pos=edge-p;if(p+pos>box-edge)pos=box-edge-p;
+    return Math.min(0,Math.max(box-size,pos));
+  };
+  vx=fit(w,W,vx,cur.x);vy=fit(h,H,vy,cur.y);
+  v.style.width=w+'px';v.style.height=h+'px';v.style.transform='translate3d('+vx+'px,'+vy+'px,0)';
+}
+function viewport(){
+  const q=window.visualViewport;
+  if(q){app.style.height=q.height+'px';app.style.top=q.offsetTop+'px';}
+  window.scrollTo(0,0);layout();
+}
+if(window.visualViewport){visualViewport.addEventListener('resize',viewport);visualViewport.addEventListener('scroll',viewport)}
+addEventListener('resize',viewport);new ResizeObserver(layout).observe(stage);
+
+/* trackpad: the pointer moves by how far the finger moved, never to where it is */
+let mode='',id0=0,lx=0,ly=0,sx=0,sy=0,t0=0,moved=false,fx=0,fy=0,upT=0,held=false,maxF=0,d0=0,z0=1,cx=0,cy=0,wx=0,wy=0,vel=0,glide=0,lastS=0;
+const TAP=230,SLOP=7,GAP=170;
+const press=(b,d)=>send(['b',b,d?1:0]);
+function up(now){if(upT){clearTimeout(upT);upT=0;press(0,false)}if(now&&held){held=false;press(0,false)}}
+function gain(){const m=mon[S.monitor]||mon[0];return S.sens*Math.max(1,m.w/900)/zoom}
+function begin(t){id0=t.identifier;lx=sx=t.clientX;ly=sy=t.clientY}
+function mid(ts){const a=ts[0],b=ts[1];return{x:(a.clientX+b.clientX)/2,y:(a.clientY+b.clientY)/2,d:Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)}}
+stage.addEventListener('touchstart',e=>{
+  if(e.target.closest('button'))return;
+  e.preventDefault();cancelAnimationFrame(glide);
+  const ts=e.targetTouches;maxF=Math.max(ts.length===1?1:maxF,ts.length);
+  if(ts.length===1){
+    begin(ts[0]);t0=e.timeStamp;moved=false;mode='move';fx=fy=0;
+    if(upT){clearTimeout(upT);upT=0;held=true}   // second touch right after a tap: keep the button down
+  }else if(ts.length===2){
+    if(held&&!moved){held=false;press(0,false)}
+    const m=mid(ts);cx=m.x;cy=m.y;d0=m.d;z0=zoom;wx=wy=0;vel=0;mode=held?'move':'two';
+  }
+},{passive:false});
+stage.addEventListener('touchmove',e=>{
+  e.preventDefault();const ts=e.targetTouches;
+  if(mode==='move'){
+    let t=ts[0];for(const q of ts)if(q.identifier===id0)t=q;
+    if(t.identifier!==id0){begin(t);return}
+    if(!moved){if(Math.hypot(t.clientX-sx,t.clientY-sy)<SLOP)return;moved=true;lx=t.clientX;ly=t.clientY;return}
+    const g=gain();fx+=(t.clientX-lx)*g;fy+=(t.clientY-ly)*g;lx=t.clientX;ly=t.clientY;
+    const ix=Math.trunc(fx),iy=Math.trunc(fy);
+    if(ix||iy){fx-=ix;fy-=iy;send(['m',ix,iy])}
+  }else if(ts.length>=2){
+    const m=mid(ts);
+    if(mode==='two'){
+      if(Math.abs(m.d-d0)>26){mode='zoom';moved=true;z0=zoom;d0=m.d}
+      else if(Math.hypot(m.x-cx,m.y-cy)>9){mode='scroll';moved=true;cx=m.x;cy=m.y;lastS=e.timeStamp}
+    }
+    if(mode==='zoom'){zoom=Math.min(6,Math.max(1,z0*m.d/d0));if(zoom<1.04)zoom=1;layout()}
+    if(mode==='scroll'){
+      const dy=m.y-cy,dx=m.x-cx,dt=Math.max(1,e.timeStamp-lastS);
+      vel=vel*.6+(dy/dt)*.4;lastS=e.timeStamp;cx=m.x;cy=m.y;wheel(dx,dy);
+    }
+  }
+},{passive:false});
+function wheel(dx,dy){
+  const k=(S.flip?-1:1)*2.6;wx+=-dx*k;wy+=dy*k;
+  const ix=Math.trunc(wx),iy=Math.trunc(wy);
+  if(ix||iy){wx-=ix;wy-=iy;send(['w',ix,iy])}
+}
+function end(e){
+  if(e.cancelable&&!(e.target.closest&&e.target.closest('button')))e.preventDefault();
+  const n=e.targetTouches.length;
+  if(n>0){if(n===1&&mode==='move')begin(e.targetTouches[0]);else if(n===1)mode='rest';return}
+  const quick=e.timeStamp-t0<TAP+(maxF>1?90:0)&&!moved&&e.type==='touchend';
+  if(maxF===1||mode==='move'){
+    if(held){
+      held=false;press(0,false);
+      if(quick){press(0,true);press(0,false)}    // tap tap: double click
+    }else if(quick){
+      press(0,true);upT=setTimeout(()=>{upT=0;press(0,false)},GAP);
+    }
+  }else if(quick){const b=maxF===3?2:1;press(b,true);press(b,false)}
+  else if(moved&&vel&&e.timeStamp-lastS<60&&Math.abs(vel)>.25){
+    let s=vel*16,last=performance.now();
+    const step=n=>{const f=Math.min(3,(n-last)/16.7);last=n;s*=Math.pow(.94,f);wheel(0,s*f);if(Math.abs(s)>.4)glide=requestAnimationFrame(step)};
+    glide=requestAnimationFrame(step);
+  }
+  mode='';maxF=0;moved=false;
+}
+stage.addEventListener('touchend',end,{passive:false});stage.addEventListener('touchcancel',end,{passive:false});
+for(const n of['gesturestart','gesturechange','contextmenu','dblclick'])document.addEventListener(n,e=>e.preventDefault(),{passive:false});
+
+/* on-screen mouse buttons, can be held while another finger moves the pointer */
+document.querySelectorAll('.mb').forEach(b=>{
+  const k=+b.dataset.b,set=d=>e=>{e.preventDefault();if(b.classList.contains('held')===d)return;b.classList.toggle('held',d);if(d)up(true);press(k,d)};
+  b.addEventListener('touchstart',set(true),{passive:false});
+  b.addEventListener('touchend',set(false),{passive:false});b.addEventListener('touchcancel',set(false),{passive:false});
+});
+
+/* keyboard */
+const mods=new Set(),PAD='________';
+const key=(k,m)=>send(['k',k,m||[...mods]]);
+function clearMods(){mods.clear();document.querySelectorAll('[data-m]').forEach(b=>b.classList.remove('on'))}
+let prev=PAD;
+function refill(){ta.value=prev=PAD;ta.setSelectionRange(PAD.length,PAD.length)}
+ta.addEventListener('input',e=>{
+  const now=ta.value,a=Array.from(prev),b=Array.from(now);
+  let i=0;while(i<a.length&&i<b.length&&a[i]===b[i])i++;
+  let del=a.length-i,txt=b.slice(i).join('');prev=now;
+  txt=txt.replace(/[\u2018\u2019]/g,"'").replace(/[\u201c\u201d]/g,'"');
+  if(mods.size&&txt&&!del){for(const c of txt)key(c==='\n'?'enter':c);clearMods()}
+  else if(mods.size&&del&&!txt){key('backspace');clearMods()}
+  else if(del||txt)send(['t','\b'.repeat(del)+txt]);
+  if(now.length<4||txt.endsWith('\n')||(now.length>160&&!e.isComposing))refill();
+});
+ta.addEventListener('keydown',e=>{
+  const k={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down',Escape:'esc',Tab:'tab',Delete:'delete',Home:'home',End:'end',PageUp:'pgup',PageDown:'pgdn'}[e.key];
+  if(k){e.preventDefault();key(k);clearMods()}
+});
+ta.addEventListener('focus',()=>typing(true));ta.addEventListener('blur',()=>typing(false));
+function typing(on){$('keys').hidden=!on;$('kb').classList.toggle('on',on);app.classList.toggle('typing',on);if(!on)clearMods();setTimeout(viewport,50)}
+$('kb').addEventListener('click',()=>{if(document.activeElement===ta)ta.blur();else{refill();ta.focus({preventScroll:true});refill()}});
+const KEYS=[['Esc','esc'],['Tab','tab',1],['Ctrl',0,'ctrl'],['Alt',0,'alt'],['Shift',0,'shift'],['Win',0,'win'],0,
+ ['\u2190','left',1],['\u2191','up',1],['\u2193','down',1],['\u2192','right',1],0,
+ ['Copy','c',['ctrl']],['Paste','v',['ctrl']],['Undo','z',['ctrl']],['Alt+Tab','tab',['alt']],['Start','win',[]],['Tasks','esc',['ctrl','shift']],0,
+ ['Del','delete',1],['Home','home'],['End','end'],['PgUp','pgup',1],['PgDn','pgdn',1],0,
+ ['Vol -','voldown',1],['Vol +','volup',1],['Mute','mute'],['Play','playpause'],0,
+ ...Array.from({length:12},(_,i)=>['F'+(i+1),'f'+(i+1)])];
+for(const k of KEYS){
+  if(!k){$('keys').append(document.createElement('i'));continue}
+  const b=document.createElement('button');b.textContent=k[0];
+  if(k[1]===0){b.dataset.m=k[2];b.addEventListener('click',()=>{b.classList.toggle('on')?mods.add(k[2]):mods.delete(k[2])})}
+  else{
+    let t=0,rep=false;const fire=()=>key(k[1],Array.isArray(k[2])?k[2]:undefined);
+    const stop=()=>{clearTimeout(t);clearInterval(t)};
+    b.addEventListener('click',()=>{if(!rep){fire();clearMods()}rep=false});
+    if(k[2]===1){
+      b.addEventListener('pointerdown',()=>{rep=false;stop();t=setTimeout(()=>{rep=true;t=setInterval(fire,45)},380)});
+      for(const n of['pointerup','pointercancel','pointerleave'])b.addEventListener(n,stop);
+    }
+  }
+  $('keys').append(b);
+}
+for(const n of['bar','keys'])$(n).addEventListener('mousedown',e=>e.preventDefault()); // keep the phone keyboard open
+
+/* bar and settings */
+$('hide').onclick=()=>{ta.blur();$('bar').hidden=true;$('show').hidden=false;layout()};
+$('show').onclick=()=>{$('bar').hidden=false;$('show').hidden=true;layout()};
+if(document.documentElement.requestFullscreen){$('full').hidden=false;$('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen({navigationUI:'hide'}).catch(()=>{})}
+$('set').onclick=()=>{ta.blur();$('sheet').hidden=false};
+$('done').onclick=()=>$('sheet').hidden=true;$('sheet').addEventListener('click',e=>{if(e.target===$('sheet'))$('sheet').hidden=true});
+function change(k,val){
+  if(S[k]===val)return;S[k]=val;save();drawSettings();
+  if(k==='monitor'){zoom=1}
+  if(['fps','kbps','height','monitor'].includes(k)&&ws&&ws.readyState===1)ws.send(JSON.stringify({t:'set',set:video()}));
+  layout();
+}
+$('fps').onclick=()=>change('fps',S.fps===60?30:60);
+$('sheet').addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(b)change(b.parentNode.dataset.k,+b.dataset.v)});
+$('sens').addEventListener('input',e=>{S.sens=+e.target.value;save();drawSettings()});
+function drawSettings(){
+  $('fps').textContent=S.fps+' fps';$('fps').classList.toggle('on',S.fps===60);
+  $('mons').replaceChildren(...mon.map((m,i)=>{const b=document.createElement('button');b.dataset.v=i;b.textContent=(i+1)+' ('+m.w+'x'+m.h+')';return b}));
+  $('monrow').hidden=mon.length<2;
+  document.querySelectorAll('.seg').forEach(s=>s.querySelectorAll('button').forEach(b=>b.classList.toggle('on',+b.dataset.v===S[s.dataset.k])));
+  $('sens').value=S.sens;$('sensv').textContent=S.sens.toFixed(1)+'x';$('hud').hidden=!S.hud;
+}
+
+/* numbers */
+let pend=null,last={};
+setInterval(()=>{ // measure the round trip; the PC lowers the bitrate if it climbs
+  if(!dc||dc.readyState!=='open'||document.hidden)return;
+  if(rtt)send(['r',Math.round(rtt)]);
+  send(['p',performance.now()]);
+},500);
+setInterval(async()=>{
+  if(!pc||document.hidden)return;const p=pc;let s;
+  try{(await p.getStats()).forEach(r=>{if(r.type==='inbound-rtp'&&r.kind==='video')s=r})}catch(e){return}
+  if(!s||p!==pc)return;
+  const dt=(s.timestamp-(last.t||0))/1000,ok=last.id===s.id&&dt>0&&s.framesDecoded>=last.f;
+  const f=ok?(s.framesDecoded-last.f)/dt:0,mb=ok?(s.bytesReceived-last.b)*8/dt/1e6:0;
+  const buf=ok&&s.jitterBufferEmittedCount>last.jn?(s.jitterBufferDelay-last.j)/(s.jitterBufferEmittedCount-last.jn)*1000:0;
+  last={t:s.timestamp,id:s.id,f:s.framesDecoded,b:s.bytesReceived,j:s.jitterBufferDelay||0,jn:s.jitterBufferEmittedCount||0};
+  $('hud').textContent=Math.round(f)+' fps  net '+Math.round(rtt)+' ms  buf '+Math.round(buf)+' ms  '+mb.toFixed(1)+' Mbps  '+(v.videoHeight||0)+'p';
+},1000);
+
+drawSettings();viewport();
+const m=location.hash.match(/^#(\d{6})$/);
+if(m){history.replaceState(null,'','/');$('pin').value=m[1];cover('Connecting');login()}else connect();
+</script>
+</body>
+</html>
