@@ -1,28 +1,8 @@
 {
   "name": "PhonePad",
   "colour": "#5aa0ff",
-  "finished": 100,
-  "headline": "Finished, and it does its job",
-  "note": "It is fast, and it works the way I wanted.",
-  "scores": {
-    "Happy with it": "Pretty happy, it works perfectly",
-    "Speed": 9,
-    "Design": 7,
-    "Easy to install": 7
-  },
-  "lists": {
-    "Works well": [
-      "30 or 60 fps on your phone",
-      "Works like a trackpad",
-      "Nothing to install on the phone"
-    ],
-    "Could be better": [
-      "No sound",
-      "Not tried on many PCs yet"
-    ],
-    "Next": [
-      "Maybe a redesign"
-    ]
-  },
-  "stamp": "My own scores"
+  "finished": 95,
+  "headline": "Fast, and does its job",
+  "happy": "Pretty happy",
+  "next": "Maybe a redesign"
 }
