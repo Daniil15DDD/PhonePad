@@ -1,3 +1,5 @@
+<p align="center"><img src=".github/status.svg" alt="Status card: how finished PhonePad is, how happy I am with it and what is next" width="100%"></p>
+
 <p align="center">
   <img src="docs/banner.png" alt="PhonePad: your Windows PC in your phone's browser" width="100%">
 </p>
@@ -11,8 +13,6 @@
 - **Low delay:** video is encoded on your graphics card (NVIDIA or AMD, with a CPU fallback) and sent over WebRTC with buffering turned down
 - **Keyboard button** with Esc, Ctrl, Alt, Win, arrows, F keys and shortcuts
 - **Private:** it only listens on your Tailscale address and asks for a PIN
-
-<p align="center"><img src=".github/status.svg" alt="Status card: how finished PhonePad is, how happy I am with it and what is next" width="100%"></p>
 
 ## Set up in 4 steps
 
